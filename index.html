@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+<title>Localizador Geográfico — Coordenadas em Local Exato</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
+<style>
+:root{
+  --paper:#F4F6F8;
+  --surface:#FFFFFF;
+  --ink:#1B2430;
+  --ink-2:#54606E;
+  --ink-3:#8A95A3;
+  --line:#E3E8ED;
+  --line-2:#EEF1F4;
+  --accent:#1E7A6E;
+  --accent-ink:#13564D;
+  --accent-soft:#E7F2F0;
+  --danger:#C2453F;
+  --ok:#2E7D5B;
+  --ui:'Inter',system-ui,-apple-system,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --shadow:0 1px 2px rgba(20,30,45,.05), 0 10px 30px rgba(20,30,45,.07);
+  --shadow-sm:0 1px 2px rgba(20,30,45,.05), 0 4px 14px rgba(20,30,45,.06);
+  --radius:15px;
+}
+
+*{box-sizing:border-box;}
+html,body{height:100%;margin:0;}
+body{
+  font-family:var(--ui);
+  color:var(--ink);
+  background:var(--paper);
+  overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ---------- Mapa ---------- */
+#map{position:fixed;inset:0;z-index:1;background:var(--paper);}
+.leaflet-container{background:var(--paper);font-family:var(--ui);}
+.leaflet-control-attribution{
+  background:rgba(255,255,255,0.82)!important;
+  color:var(--ink-3)!important;font-size:10px!important;
+  backdrop-filter:blur(6px);border-top-left-radius:8px;
+}
+.leaflet-control-attribution a{color:var(--ink-2)!important;}
+
+/* ---------- Console de entrada ---------- */
+.console{
+  position:fixed;z-index:30;top:20px;left:20px;width:356px;max-width:calc(100vw - 40px);
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--shadow);overflow:hidden;
+}
+
+.brand{display:flex;align-items:center;gap:12px;padding:18px 20px 14px;}
+.brand .glyph{
+  width:36px;height:36px;flex:none;border-radius:10px;display:grid;place-items:center;
+  background:var(--accent-soft);
+}
+.brand .glyph svg{width:20px;height:20px;}
+.brand h1{font-size:16px;font-weight:600;letter-spacing:-.01em;margin:0;line-height:1;color:var(--ink);}
+.brand p{font-size:12px;color:var(--ink-3);margin:4px 0 0;line-height:1.35;}
+
+.primer{
+  margin:0 20px 16px;padding:11px 13px;border-radius:11px;
+  background:var(--accent-soft);font-size:12px;color:var(--accent-ink);line-height:1.5;
+}
+.primer b{font-weight:600;}
+
+.fields{padding:0 20px;display:flex;flex-direction:column;gap:14px;}
+.field label{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  font-size:12px;font-weight:600;color:var(--ink);margin-bottom:7px;
+}
+.field label .axis{font-family:var(--mono);font-size:10px;font-weight:400;color:var(--ink-3);letter-spacing:0;}
+.input-wrap{position:relative;}
+.input-wrap .tag{
+  position:absolute;top:50%;left:13px;transform:translateY(-50%);
+  font-family:var(--mono);font-size:11px;font-weight:600;color:var(--accent);
+  pointer-events:none;letter-spacing:.02em;
+}
+.field input{
+  width:100%;height:46px;padding:0 14px 0 44px;
+  font-family:var(--mono);font-size:15px;font-weight:500;color:var(--ink);
+  background:#FCFDFE;border:1px solid var(--line);border-radius:11px;outline:none;
+  transition:border-color .16s,box-shadow .16s;
+}
+.field input::placeholder{color:var(--ink-3);font-weight:400;}
+.field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
+.field .hint{font-size:11px;color:var(--ink-3);margin-top:6px;line-height:1.4;}
+
+.go{
+  margin:16px 20px 8px;width:calc(100% - 40px);height:47px;cursor:pointer;
+  font-family:var(--ui);font-size:14px;font-weight:600;letter-spacing:.01em;color:#fff;
+  background:var(--accent);border:none;border-radius:12px;
+  display:flex;align-items:center;justify-content:center;gap:9px;
+  box-shadow:0 1px 2px rgba(20,30,45,.12);
+  transition:background .16s,transform .1s,box-shadow .16s;
+}
+.go:hover{background:#1A6B60;box-shadow:0 4px 14px rgba(30,122,110,.28);}
+.go:active{transform:translateY(1px);}
+.go:disabled{cursor:wait;opacity:.78;}
+.go .spin{width:15px;height:15px;border-radius:50%;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;animation:spin .7s linear infinite;display:none;}
+.go.loading .spin{display:block;}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+.status{min-height:17px;margin:2px 20px 0;font-size:11.5px;line-height:1.45;color:var(--ink-3);transition:color .2s;}
+.status b{color:var(--ink-2);font-weight:600;}
+.status.err{color:var(--danger);}
+.status.err b{color:var(--danger);}
+.status.ok{color:var(--ok);}
+.status.ok b{color:var(--ok);}
+
+.shake{animation:shake .38s ease;}
+@keyframes shake{10%,90%{transform:translateX(-1px);}20%,80%{transform:translateX(2px);}30%,50%,70%{transform:translateX(-3px);}40%,60%{transform:translateX(3px);}}
+
+.examples{padding:14px 20px 4px;}
+.examples .cap{font-size:11px;color:var(--ink-3);margin-bottom:9px;}
+.chips{display:flex;flex-wrap:wrap;gap:7px;}
+.chip{
+  font-size:12px;font-weight:500;color:var(--ink-2);cursor:pointer;padding:6px 11px;border-radius:999px;
+  background:#FCFDFE;border:1px solid var(--line);transition:all .15s;
+}
+.chip:hover{color:var(--accent-ink);border-color:var(--accent);background:var(--accent-soft);}
+
+details.formats{margin:12px 20px 18px;border-top:1px solid var(--line-2);padding-top:12px;}
+details.formats summary{
+  list-style:none;cursor:pointer;font-size:12px;font-weight:600;color:var(--ink-2);
+  display:flex;align-items:center;gap:7px;
+}
+details.formats summary::-webkit-details-marker{display:none;}
+details.formats summary .arrow{transition:transform .2s;color:var(--accent);font-size:11px;}
+details.formats[open] summary .arrow{transform:rotate(90deg);}
+.fmt-list{margin-top:12px;display:flex;flex-direction:column;gap:10px;}
+.fmt-row{display:flex;flex-direction:column;gap:3px;}
+.fmt-row .k{font-size:11px;color:var(--ink-3);}
+.fmt-row .v{font-family:var(--mono);font-size:12px;color:var(--accent-ink);}
+
+/* ---------- Painel de endereço ---------- */
+.readout{
+  position:fixed;z-index:30;right:20px;bottom:20px;width:374px;max-width:calc(100vw - 40px);
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--shadow);overflow:hidden;
+  transform:translateY(16px);opacity:0;pointer-events:none;
+  transition:transform .4s cubic-bezier(.16,1,.3,1),opacity .35s;
+}
+.readout.show{transform:translateY(0);opacity:1;pointer-events:auto;}
+.readout .rhead{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 16px;border-bottom:1px solid var(--line-2);
+}
+.readout .rhead .t{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600;color:var(--ink);}
+.readout .rhead .t .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);}
+.readout .rhead .flag{font-size:21px;line-height:1;}
+
+.rows{padding:6px 8px;}
+.row{display:flex;align-items:flex-start;gap:12px;padding:9px 8px;border-radius:10px;transition:background .15s;}
+.row:hover{background:var(--line-2);}
+.row .ic{width:30px;height:30px;flex:none;border-radius:8px;display:grid;place-items:center;background:var(--accent-soft);}
+.row .ic svg{width:16px;height:16px;color:var(--accent);}
+.row .meta{min-width:0;flex:1;}
+.row .meta .lab{font-size:10.5px;color:var(--ink-3);font-weight:500;}
+.row .meta .val{font-size:14px;font-weight:500;color:var(--ink);line-height:1.35;margin-top:2px;word-wrap:break-word;}
+.row .meta .val.empty{color:var(--ink-3);font-style:italic;font-weight:400;}
+
+.row.reveal{opacity:0;transform:translateY(5px);animation:reveal .4s forwards;}
+@keyframes reveal{to{opacity:1;transform:none;}}
+
+.rfoot{padding:12px 16px 16px;border-top:1px solid var(--line-2);}
+.rfoot .full{font-size:11.5px;color:var(--ink-3);line-height:1.5;margin-bottom:11px;word-wrap:break-word;}
+.coordbar{display:flex;align-items:center;gap:8px;background:#FCFDFE;border:1px solid var(--line);border-radius:10px;padding:8px 10px;}
+.coordbar .cwrap{min-width:0;flex:1;}
+.coordbar .dec{font-family:var(--mono);font-size:12px;color:var(--accent-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.coordbar .dms{font-family:var(--mono);font-size:10px;color:var(--ink-3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.copy{flex:none;cursor:pointer;width:34px;height:34px;border-radius:8px;display:grid;place-items:center;background:var(--surface);border:1px solid var(--line);color:var(--accent);transition:all .15s;}
+.copy:hover{background:var(--accent-soft);border-color:var(--accent);}
+.copy svg{width:15px;height:15px;}
+
+/* ---------- Controles de mapa ---------- */
+.mapctl{position:fixed;z-index:25;right:20px;top:20px;display:flex;flex-direction:column;align-items:flex-end;gap:10px;}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px;box-shadow:var(--shadow-sm);gap:2px;}
+.seg button{border:none;background:transparent;cursor:pointer;font-family:var(--ui);font-size:12px;font-weight:500;color:var(--ink-2);padding:7px 13px;border-radius:9px;transition:background .15s,color .15s;}
+.seg button:hover{color:var(--ink);background:var(--line-2);}
+.seg button.active{background:var(--accent-soft);color:var(--accent-ink);font-weight:600;}
+.ctlgroup{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-sm);}
+.ctlgroup button{width:40px;height:40px;border:none;background:transparent;cursor:pointer;color:var(--ink-2);display:grid;place-items:center;border-bottom:1px solid var(--line-2);transition:background .15s,color .15s;}
+.ctlgroup button:last-child{border-bottom:none;}
+.ctlgroup button:hover{background:var(--accent-soft);color:var(--accent-ink);}
+.ctlgroup button svg{width:18px;height:18px;}
+
+/* leitura do cursor */
+.cursor-read{
+  position:fixed;z-index:20;left:20px;bottom:20px;
+  font-family:var(--mono);font-size:11px;color:var(--ink-3);
+  background:rgba(255,255,255,0.86);border:1px solid var(--line);border-radius:9px;
+  padding:7px 11px;display:flex;align-items:center;gap:8px;backdrop-filter:blur(6px);
+  box-shadow:var(--shadow-sm);pointer-events:none;
+}
+.cursor-read .x{color:var(--accent);}
+.cursor-read b{color:var(--ink-2);font-weight:500;}
+
+/* ---------- Marcador ---------- */
+.pin{position:relative;width:40px;height:40px;}
+.pin .core{position:absolute;top:50%;left:50%;width:15px;height:15px;border-radius:50%;
+  background:var(--accent);border:3px solid #fff;box-shadow:0 2px 6px rgba(20,30,45,.32);
+  transform:translate(-50%,-50%);}
+.pin .ring{position:absolute;top:50%;left:50%;width:14px;height:14px;border-radius:50%;
+  border:2px solid var(--accent);transform:translate(-50%,-50%);
+  animation:ringOnce 1.5s ease-out forwards;}
+@keyframes ringOnce{0%{width:12px;height:12px;opacity:.45;}100%{width:54px;height:54px;opacity:0;}}
+
+/* ---------- Responsivo ---------- */
+@media (max-width:760px){
+  .console{top:10px;left:10px;right:10px;width:auto;max-width:none;}
+  .readout{left:10px;right:10px;bottom:10px;width:auto;max-width:none;}
+  .mapctl{top:50%;transform:translateY(-50%);right:10px;}
+  .cursor-read{display:none;}
+  .examples{display:none;}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .pin .ring{animation:none;display:none;}
+  *{transition-duration:.001ms!important;}
+}
+
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<!-- Controles de mapa -->
+<div class="mapctl">
+  <div class="seg" id="layerCtl">
+    <button data-layer="light" class="active">Mapa</button>
+    <button data-layer="sat">Satélite</button>
+    <button data-layer="streets">Ruas</button>
+  </div>
+  <div class="ctlgroup">
+    <button id="zin" title="Aproximar" aria-label="Aproximar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button id="zout" title="Afastar" aria-label="Afastar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+    </button>
+    <button id="geo" title="Usar minha localização" aria-label="Usar minha localização">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+    </button>
+  </div>
+</div>
+
+<!-- Console -->
+<section class="console" id="console">
+  <div class="brand">
+    <div class="glyph">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#1E7A6E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18"/><ellipse cx="12" cy="12" rx="4" ry="9"/>
+      </svg>
+    </div>
+    <div>
+      <h1>Localizador</h1>
+      <p>Coordenadas em um ponto exato no mapa</p>
+    </div>
+  </div>
+
+  <div class="primer">
+    Digite a <b>latitude</b> e a <b>longitude</b> em qualquer formato. Eu entendo
+    sinais (<b>−</b>), ponto, vírgula, graus (<b>° ′ ″</b>) e letras (<b>N, S, L, O</b>).
+  </div>
+
+  <div class="fields">
+    <div class="field">
+      <label for="lat">Latitude <span class="axis">Norte ↔ Sul · −90 a +90</span></label>
+      <div class="input-wrap">
+        <span class="tag">LAT</span>
+        <input id="lat" inputmode="text" autocomplete="off" spellcheck="false"
+               placeholder="ex.: -15.793889  ou  15°47'38&quot;S" />
+      </div>
+      <div class="hint">Positivo = Norte · Negativo (−) = Sul</div>
+    </div>
+
+    <div class="field">
+      <label for="lng">Longitude <span class="axis">Leste ↔ Oeste · −180 a +180</span></label>
+      <div class="input-wrap">
+        <span class="tag">LNG</span>
+        <input id="lng" inputmode="text" autocomplete="off" spellcheck="false"
+               placeholder="ex.: -47.882778  ou  47°52'58&quot;O" />
+      </div>
+      <div class="hint">Positivo = Leste · Negativo (−) = Oeste</div>
+    </div>
+  </div>
+
+  <button class="go" id="go">
+    <span class="spin"></span>
+    <span class="lbl">Localizar</span>
+  </button>
+  <div class="status" id="status">Você também pode <b>clicar direto no mapa</b> para marcar um ponto.</div>
+
+  <div class="examples">
+    <div class="cap">Exemplos para testar</div>
+    <div class="chips" id="chips">
+      <span class="chip" data-lat="-15.793889" data-lng="-47.882778">Brasília</span>
+      <span class="chip" data-lat="-22.951916" data-lng="-43.210487">Cristo Redentor</span>
+      <span class="chip" data-lat="48.858370" data-lng="2.294481">Torre Eiffel</span>
+      <span class="chip" data-lat="40.689247" data-lng="-74.044502">Nova York</span>
+      <span class="chip" data-lat="35.658581" data-lng="139.745438">Tóquio</span>
+    </div>
+  </div>
+
+  <details class="formats">
+    <summary><span class="arrow">▸</span> Formatos que eu entendo</summary>
+    <div class="fmt-list">
+      <div class="fmt-row"><span class="k">Decimal (o mais comum)</span><span class="v">-15.793889 , -47.882778</span></div>
+      <div class="fmt-row"><span class="k">Com vírgula (padrão BR)</span><span class="v">-15,793889</span></div>
+      <div class="fmt-row"><span class="k">Com letras de direção</span><span class="v">15.7939 S , 47.8828 O</span></div>
+      <div class="fmt-row"><span class="k">Graus, minutos e segundos</span><span class="v">15°47'38&quot;S 47°52'58&quot;O</span></div>
+      <div class="fmt-row"><span class="k">Colar o par na latitude</span><span class="v">-15.7939, -47.8828</span></div>
+    </div>
+  </details>
+</section>
+
+<!-- Painel de endereço -->
+<aside class="readout" id="readout" aria-live="polite">
+  <div class="rhead">
+    <div class="t"><span class="dot"></span><span>Endereço estimado</span></div>
+    <div class="flag" id="flag"></div>
+  </div>
+  <div class="rows" id="rows"></div>
+  <div class="rfoot">
+    <div class="full" id="full"></div>
+    <div class="coordbar">
+      <div class="cwrap">
+        <div class="dec" id="cdec"></div>
+        <div class="dms" id="cdms"></div>
+      </div>
+      <button class="copy" id="copy" title="Copiar coordenadas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+      </button>
+    </div>
+  </div>
+</aside>
+
+<!-- leitura do cursor -->
+<div class="cursor-read" id="cursorRead">
+  <span class="x">CURSOR</span>
+  <span><b id="curLat">—</b> , <b id="curLng">—</b></span>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+/* ============================================================
+   Tabela código de país (ISO alpha-2) -> Continente (em PT)
+   ============================================================ */
+const CONT = {};
+const _groups = {
+ "América do Norte":["US","CA","MX","GL","BM","PM"],
+ "América Central e Caribe":["GT","BZ","SV","HN","NI","CR","PA","CU","JM","HT","DO","PR","BS","TT","BB","GD","LC","VC","AG","DM","KN","AI","AW","CW","SX","BQ","KY","TC","VG","VI","MS","GP","MQ"],
+ "América do Sul":["BR","AR","CL","UY","PY","BO","PE","EC","CO","VE","GY","SR","GF","FK"],
+ "Europa":["GB","IE","FR","DE","ES","PT","IT","NL","BE","LU","CH","AT","DK","SE","NO","FI","IS","PL","CZ","SK","HU","RO","BG","GR","HR","SI","RS","BA","ME","MK","AL","XK","EE","LV","LT","BY","UA","MD","RU","MC","SM","VA","LI","AD","MT","CY","FO","GI","IM","JE","GG","AX","SJ"],
+ "África":["DZ","AO","BJ","BW","BF","BI","CM","CV","CF","TD","KM","CG","CD","CI","DJ","EG","GQ","ER","SZ","ET","GA","GM","GH","GN","GW","KE","LS","LR","LY","MG","MW","ML","MR","MU","YT","MA","MZ","NA","NE","NG","RE","RW","ST","SN","SC","SL","SO","ZA","SS","SD","TZ","TG","TN","UG","EH","ZM","ZW"],
+ "Ásia":["AF","AM","AZ","BH","BD","BT","BN","KH","CN","GE","HK","IN","ID","IR","IQ","IL","JP","JO","KZ","KW","KG","LA","LB","MO","MY","MV","MN","MM","NP","KP","OM","PK","PS","PH","QA","SA","SG","KR","LK","SY","TW","TJ","TH","TL","TR","TM","AE","UZ","VN","YE"],
+ "Oceania":["AU","NZ","FJ","PG","SB","VU","NC","PF","WS","TO","KI","FM","MH","NR","PW","TV","CK","NU","AS","GU","MP","WF","TK","PN","NF"],
+ "Antártida":["AQ","GS","TF","BV","HM"]
+};
+for(const k in _groups){ _groups[k].forEach(function(c){ CONT[c]=k; }); }
+
+/* ============================================================
+   Interpretação de coordenadas em vários formatos
+   ============================================================ */
+function parseSingle(raw, kind){
+  if(raw == null) return null;
+  let s = String(raw).trim();
+  if(!s) return null;
+  s = s.replace(/^[\(\[]+|[\)\]]+$/g, "").replace(/^(lat|latitude|lng|lon|long|longitude)\s*[:=]?\s*/i, "").trim();
+
+  const up = s.toUpperCase();
+  function isDir(str, i){ const a = str[i-1], b = str[i+1]; const d = c => c >= "0" && c <= "9"; return !(d(a) && d(b)); }
+  let dir = null;
+  for(let i=0;i<up.length;i++){ const c = up[i]; if("NSEWOL".indexOf(c) !== -1 && isDir(up,i)){ dir = c; break; } }
+  let dirSign = null;
+  if(dir){ dirSign = ("SWO".indexOf(dir) !== -1) ? -1 : 1; }
+
+  const explicitNeg = /-/.test(s);
+  const norm = s.replace(/,/g, ".");
+  const nums = norm.match(/\d+(?:\.\d+)?/g);
+  if(!nums || !nums.length) return null;
+
+  let dec;
+  if(nums.length === 1)       dec = parseFloat(nums[0]);
+  else if(nums.length === 2)  dec = parseFloat(nums[0]) + parseFloat(nums[1])/60;
+  else                        dec = parseFloat(nums[0]) + parseFloat(nums[1])/60 + parseFloat(nums[2])/3600;
+
+  let sign = 1;
+  if(dirSign !== null) sign = dirSign; else if(explicitNeg) sign = -1;
+  dec *= sign;
+
+  const lim = kind === "lat" ? 90 : 180;
+  if(isNaN(dec) || dec < -lim || dec > lim) return null;
+  return dec;
+}
+
+function splitPair(raw){
+  let s = String(raw).trim().replace(/^[\(\[]+|[\)\]]+$/g, "").trim();
+  if(!s) return null;
+  if(/[;\n]/.test(s)){ const p = s.split(/[;\n]+/).map(x=>x.trim()).filter(Boolean); if(p.length >= 2) return [p[0], p[1]]; }
+  const mPair = s.match(/^([+-]?\d+(?:\.\d+)?)(\s*,\s*)([+-]?\d+(?:\.\d+)?)$/);
+  if(mPair){
+    const left = mPair[1], gap = mPair[2], right = mPair[3];
+    const looksPair = left.indexOf(".") !== -1 || right.indexOf(".") !== -1
+                      || /^[+-]/.test(right) || /\s/.test(gap);
+    if(looksPair) return [left, right];
+  }
+  const up = s.toUpperCase();
+  if(/[NS]/.test(up) && /[EWOL]/.test(up)){
+    if(s.indexOf(",") !== -1){ const p = s.split(",").map(x=>x.trim()).filter(Boolean); if(p.length >= 2) return [p[0], p[1]]; }
+    let idx = -1; for(let i=0;i<up.length;i++){ if("NS".indexOf(up[i]) !== -1){ idx = i; break; } }
+    if(idx >= 0 && idx < s.length-1) return [s.slice(0, idx+1).trim(), s.slice(idx+1).trim()];
+  }
+  return null;
+}
+
+/* ============================================================
+   Conversões e utilidades
+   ============================================================ */
+function toDMS(dec, isLat){
+  const dir = dec < 0 ? (isLat ? "S" : "O") : (isLat ? "N" : "L");
+  dec = Math.abs(dec);
+  const d = Math.floor(dec);
+  const mf = (dec - d) * 60;
+  const m = Math.floor(mf);
+  const sec = (mf - m) * 60;
+  return d + "° " + m + "' " + sec.toFixed(1) + "\" " + dir;
+}
+function flagEmoji(cc){
+  if(!cc || cc.length !== 2) return "";
+  const A = 0x1F1E6, U = cc.toUpperCase();
+  return String.fromCodePoint(A + U.charCodeAt(0) - 65, A + U.charCodeAt(1) - 65);
+}
+
+/* ============================================================
+   Mapa (Leaflet) + camadas globais
+   maxNativeZoom garante que, mesmo em áreas remotas sem tiles
+   nos zooms altos, o melhor nível disponível seja ampliado
+   (sem espaços cinza) — o mapa funciona em qualquer lugar.
+   ============================================================ */
+const map = L.map("map", { zoomControl:false, worldCopyJump:true, minZoom:2 })
+             .setView([20, 0], 2);
+
+const layers = {
+  light: L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+        { maxZoom:20, maxNativeZoom:19, attribution:"&copy; OpenStreetMap &copy; CARTO" }),
+  sat:  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        { maxZoom:20, maxNativeZoom:18, attribution:"Imagens &copy; Esri, Maxar, Earthstar Geographics" }),
+  streets: L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+        { maxZoom:20, maxNativeZoom:19, attribution:"&copy; OpenStreetMap &copy; CARTO" })
+};
+let current = "light";
+layers.light.addTo(map);
+
+document.querySelectorAll("#layerCtl button").forEach(function(btn){
+  btn.addEventListener("click", function(){
+    const k = btn.getAttribute("data-layer");
+    if(k === current) return;
+    map.removeLayer(layers[current]);
+    layers[k].addTo(map);
+    current = k;
+    document.querySelectorAll("#layerCtl button").forEach(b=>b.classList.remove("active"));
+    btn.classList.add("active");
+  });
+});
+document.getElementById("zin").addEventListener("click", ()=>map.zoomIn());
+document.getElementById("zout").addEventListener("click", ()=>map.zoomOut());
+
+let marker = null;
+function placeMarker(lat, lng){
+  if(marker) map.removeLayer(marker);
+  const html = '<div class="pin"><span class="ring"></span><span class="core"></span></div>';
+  const icon = L.divIcon({ className:"", html:html, iconSize:[40,40], iconAnchor:[20,20] });
+  marker = L.marker([lat,lng], { icon:icon, keyboard:false }).addTo(map);
+}
+
+/* ============================================================
+   Construção do endereço a partir do Nominatim
+   ============================================================ */
+function buildAddress(data){
+  const a = data.address || {};
+  const cc = (a.country_code || "").toUpperCase();
+  let road = a.road || a.pedestrian || a.footway || a.path || a.cycleway || a.living_street || "";
+  if(road && a.house_number) road = road + ", " + a.house_number;
+  return {
+    continent: CONT[cc] || "",
+    country:   a.country || "",
+    state:     a.state || a.region || a.state_district || a.province || "",
+    city:      a.city || a.town || a.village || a.municipality || a.city_district || a.county || "",
+    district:  a.suburb || a.neighbourhood || a.quarter || a.borough || a.hamlet || a.residential || "",
+    road:      road,
+    cc:        cc,
+    full:      data.display_name || ""
+  };
+}
+
+const ICONS = {
+  continent:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+  country:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4M4 4h12l-1.5 4L16 12H4"/></svg>',
+  state:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 4-6 2v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>',
+  city:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V8l5-3 5 3v13M9 21v-4h2v4M13 12h6v9M16 12v0M16 16v0M16 19v0"/></svg>',
+  district:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+  road:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21 8 3M19 21 16 3M12 6v2M12 12v2M12 18v2"/></svg>'
+};
+
+function escapeHtml(s){ return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c])); }
+
+function renderAddress(addr, lat, lng){
+  const rows = [
+    ["continent","Continente",addr.continent],
+    ["country","País",addr.country],
+    ["state","Estado / Região",addr.state],
+    ["city","Cidade",addr.city],
+    ["district","Bairro",addr.district],
+    ["road","Rua",addr.road]
+  ];
+  const box = document.getElementById("rows");
+  box.innerHTML = "";
+  rows.forEach(function(r, i){
+    const has = r[2] && r[2].length;
+    const el = document.createElement("div");
+    el.className = "row reveal";
+    el.style.animationDelay = (i*45) + "ms";
+    el.innerHTML =
+      '<div class="ic">' + ICONS[r[0]] + '</div>' +
+      '<div class="meta"><div class="lab">' + r[1] + '</div>' +
+      '<div class="val' + (has ? "" : " empty") + '">' + (has ? escapeHtml(r[2]) : "não disponível") + '</div></div>';
+    box.appendChild(el);
+  });
+
+  document.getElementById("flag").textContent = flagEmoji(addr.cc);
+  document.getElementById("full").textContent = addr.full || "Sem descrição detalhada para este ponto.";
+  document.getElementById("cdec").textContent = lat.toFixed(6) + ", " + lng.toFixed(6);
+  document.getElementById("cdms").textContent = toDMS(lat,true) + "  ·  " + toDMS(lng,false);
+  document.getElementById("readout").classList.add("show");
+}
+
+/* ============================================================
+   Geocodificação reversa (Nominatim / OpenStreetMap)
+   ============================================================ */
+async function reverseGeocode(lat, lng){
+  const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" + lat +
+              "&lon=" + lng + "&zoom=18&addressdetails=1&accept-language=pt-BR,pt";
+  const res = await fetch(url, { headers:{ "Accept":"application/json" } });
+  if(!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+
+/* ============================================================
+   Ação principal
+   ============================================================ */
+const statusEl = document.getElementById("status");
+const goBtn = document.getElementById("go");
+
+function setStatus(msg, type){
+  statusEl.className = "status" + (type ? " " + type : "");
+  statusEl.innerHTML = msg;
+}
+function setLoading(on){
+  goBtn.classList.toggle("loading", on);
+  goBtn.disabled = on;
+  goBtn.querySelector(".lbl").textContent = on ? "Localizando…" : "Localizar";
+}
+
+async function locate(lat, lng){
+  placeMarker(lat, lng);
+  map.flyTo([lat, lng], Math.max(map.getZoom(), 15), { duration:1.2 });
+  setStatus("Ponto marcado. Buscando endereço…", "ok");
+  setLoading(true);
+  try{
+    const data = await reverseGeocode(lat, lng);
+    if(data && (data.address || data.display_name)){
+      renderAddress(buildAddress(data), lat, lng);
+      setStatus("Local encontrado.", "ok");
+    }else{
+      renderAddress({continent:"",country:"",state:"",city:"",district:"",road:"",cc:"",full:""}, lat, lng);
+      setStatus("Ponto marcado, mas sem endereço cadastrado aqui (provável oceano ou área remota).", "");
+    }
+  }catch(e){
+    renderAddress({continent:"",country:"",state:"",city:"",district:"",road:"",cc:"",full:""}, lat, lng);
+    setStatus("Coordenadas válidas, mas a busca de endereço falhou. Verifique a conexão e tente de novo.", "err");
+  }finally{
+    setLoading(false);
+  }
+}
+
+function fail(msg){
+  setStatus(msg, "err");
+  const c = document.getElementById("console");
+  c.classList.remove("shake");
+  void c.offsetWidth;
+  c.classList.add("shake");
+}
+
+function handleLocate(){
+  const latEl = document.getElementById("lat");
+  const lngEl = document.getElementById("lng");
+
+  if((!lngEl.value.trim()) && latEl.value){
+    const pair = splitPair(latEl.value);
+    if(pair){ latEl.value = pair[0]; lngEl.value = pair[1]; }
+  }
+
+  const rawLat = latEl.value.trim();
+  const rawLng = lngEl.value.trim();
+  if(!rawLat && !rawLng){ fail("Preencha a latitude e a longitude para começar."); return; }
+  if(!rawLat){ fail("Faltou a latitude (o valor do eixo Norte–Sul)."); return; }
+  if(!rawLng){ fail("Faltou a longitude (o valor do eixo Leste–Oeste)."); return; }
+
+  const lat = parseSingle(rawLat, "lat");
+  const lng = parseSingle(rawLng, "lng");
+  if(lat === null){ fail("Não entendi a latitude. Ela deve ficar entre −90 e +90."); return; }
+  if(lng === null){ fail("Não entendi a longitude. Ela deve ficar entre −180 e +180."); return; }
+
+  locate(lat, lng);
+}
+
+/* ============================================================
+   Eventos
+   ============================================================ */
+goBtn.addEventListener("click", handleLocate);
+["lat","lng"].forEach(function(id){
+  document.getElementById(id).addEventListener("keydown", function(e){
+    if(e.key === "Enter"){ e.preventDefault(); handleLocate(); }
+  });
+});
+
+document.getElementById("lat").addEventListener("paste", function(){
+  const el = this;
+  setTimeout(function(){
+    const pair = splitPair(el.value);
+    if(pair && !document.getElementById("lng").value.trim()){
+      el.value = pair[0];
+      document.getElementById("lng").value = pair[1];
+      setStatus("Par detectado e separado automaticamente. É só localizar.", "ok");
+    }
+  }, 0);
+});
+
+document.getElementById("chips").addEventListener("click", function(e){
+  const chip = e.target.closest(".chip");
+  if(!chip) return;
+  document.getElementById("lat").value = chip.getAttribute("data-lat");
+  document.getElementById("lng").value = chip.getAttribute("data-lng");
+  handleLocate();
+});
+
+map.on("click", function(e){
+  const lat = e.latlng.lat, lng = e.latlng.lng;
+  document.getElementById("lat").value = lat.toFixed(6);
+  document.getElementById("lng").value = lng.toFixed(6);
+  locate(lat, lng);
+});
+
+map.on("mousemove", function(e){
+  document.getElementById("curLat").textContent = e.latlng.lat.toFixed(5);
+  document.getElementById("curLng").textContent = e.latlng.lng.toFixed(5);
+});
+
+document.getElementById("geo").addEventListener("click", function(){
+  if(!navigator.geolocation){ fail("Seu navegador não oferece geolocalização."); return; }
+  setStatus("Pedindo permissão de localização…", "");
+  navigator.geolocation.getCurrentPosition(function(pos){
+    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+    document.getElementById("lat").value = lat.toFixed(6);
+    document.getElementById("lng").value = lng.toFixed(6);
+    locate(lat, lng);
+  }, function(){
+    fail("Não consegui obter sua localização (permissão negada ou indisponível).");
+  }, { enableHighAccuracy:true, timeout:10000 });
+});
+
+document.getElementById("copy").addEventListener("click", function(){
+  const txt = document.getElementById("cdec").textContent;
+  if(!txt) return;
+  const btn = this;
+  navigator.clipboard.writeText(txt).then(function(){
+    const old = btn.innerHTML;
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+    setTimeout(()=>btn.innerHTML = old, 1300);
+  });
+});
+</script>
+</body>
+</html>
